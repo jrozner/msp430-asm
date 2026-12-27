@@ -302,6 +302,57 @@ mod tests {
     }
 
     #[test]
+    fn two_operand_register_opcodes() {
+        let src = Operand::RegisterDirect(4);
+        let dst = Operand::RegisterDirect(5);
+        let word = OperandWidth::Word;
+        for (opcode, expected) in [
+            (0x44, Instruction::Mov(Mov::new(src, word, dst))),
+            (0x54, Instruction::Add(Add::new(src, word, dst))),
+            (0x64, Instruction::Addc(Addc::new(src, word, dst))),
+            (0x74, Instruction::Subc(Subc::new(src, word, dst))),
+            (0x84, Instruction::Sub(Sub::new(src, word, dst))),
+            (0x94, Instruction::Cmp(Cmp::new(src, word, dst))),
+            (0xa4, Instruction::Dadd(Dadd::new(src, word, dst))),
+            (0xb4, Instruction::Bit(Bit::new(src, word, dst))),
+            (0xc4, Instruction::Bic(Bic::new(src, word, dst))),
+            (0xd4, Instruction::Bis(Bis::new(src, word, dst))),
+            (0xe4, Instruction::Xor(Xor::new(src, word, dst))),
+            (0xf4, Instruction::And(And::new(src, word, dst))),
+        ] {
+            assert_eq!(decode(&[0x05, opcode]), Ok(expected), "opcode {opcode:#x}");
+        }
+    }
+
+    #[test]
+    fn two_operand_byte_with_autoincrement() {
+        assert_eq!(
+            decode(&[0x75, 0x44]),
+            Ok(Instruction::Mov(Mov::new(
+                Operand::RegisterIndirectAutoIncrement(4),
+                OperandWidth::Byte,
+                Operand::RegisterDirect(5),
+            )))
+        );
+    }
+
+    #[test]
+    fn two_operand_extension_words_are_read_source_first() {
+        // mov #0x1234, -2(r5)
+        let data = [0xb5, 0x40, 0x34, 0x12, 0xfe, 0xff];
+        assert_eq!(
+            decode(&data),
+            Ok(Instruction::Mov(Mov::new(
+                Operand::Immediate(0x1234),
+                OperandWidth::Word,
+                Operand::Indexed((5, -2)),
+            )))
+        );
+        assert_eq!(decode(&data[..3]), Err(DecodeError::MissingSource));
+        assert_eq!(decode(&data[..5]), Err(DecodeError::MissingDestination));
+    }
+
+    #[test]
     fn rrc_w_register_direct() {
         let data = [0x09, 0x10];
         let inst = decode(&data);
